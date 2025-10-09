@@ -27,7 +27,7 @@ void MaximizarConsole(void) {
 }
 
 void ExibirTitulo(){
-    gotoxy(90,1);
+    gotoxy(60,1);
     textcolor(BROWN);
     printf("Simulador Ciclo de Vida do Processo");
     textcolor(7);

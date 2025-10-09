@@ -34,6 +34,33 @@ void ExibeConteudoFila(TPFila **fila, int ci, int li, int cf, int lf)
     } while (aux1 != *fila);
 }
 
+void ExibeConteudoFilaEspera(TPFila **fila, int ci, int li, int cf, int lf)
+{
+    int x, y;
+    TPFila *aux1;
+    LimpaArea(ci, lf, cf, lf);
+    y = lf;
+    x = ci;
+
+    aux1 = *fila;
+    do
+    {
+        gotoxy(x, y);
+        printf("P%d", aux1->info->pid);
+        textcolor(5);
+        gotoxy(x + 4, y);
+        printf("%c", 179);
+        gotoxy(x + 4, y - 1);
+        printf("%c", 194);
+        gotoxy(x + 4, y + 1);
+        printf("%c", 193);
+        textcolor(7);
+        x += 7;
+
+        aux1 = aux1->prox;
+    } while (aux1 != NULL);
+}
+
 char VerificaRecurso(char recurso, TPFila *pronto)
 {
     TPFila *aux = pronto;
@@ -55,36 +82,36 @@ void removerFilhoDoPai(TPFila **EsperaFilho, TpProcesso *filho)
     int pidFilho = filho->pid;
     char flagEncontrou = 0;
     TPFila *aux1;
-    // printf("pid do filho que vamos comparar: %d\n", filho->pid);
-    // getch();
+    boolean flagsaida = FALSE;
+
     TpProcesso *pai;
     if (isEmpty(*EsperaFilho))
-    { // mudar depois
+    {
         pai = filho->ppid;
     }
     else
     {
 
+        TPFila *temp = *EsperaFilho;
         pai = DequeueEspera(&(*EsperaFilho));
 
-        while (pai->pid != filho->ppid->pid)
+        while (pai->pid != filho->ppid->pid && !flagsaida)
         {
-            // printf("pai %d nao e o pai do filho %d, procurando outro pai\n", pai->pid, filho->pid);
-            Enqueue(&(*EsperaFilho), &pai);
+            EnqueueEspera(&(*EsperaFilho), &pai);
             pai = DequeueEspera(&(*EsperaFilho));
+            if (pai == temp->info)
+                flagsaida = TRUE;
         }
     }
-    // printf("pai encontrado: %d\n", pai->pid);
-    // getch();
+
+    if (flagsaida) // se nao achou na fila
+        pai = filho->ppid;
 
     TpFilhos *aux = pai->Filhos;
     if (aux != NULL && aux->processo->pid == pidFilho)
     {
         pai->Filhos = aux->prox;
-        // printf("Filho %d removido do pai %d\n", pidFilho, pai->pid);
         aux = NULL;
-        // delete aux;
-        // getch();
     }
     else
     {
@@ -96,8 +123,6 @@ void removerFilhoDoPai(TPFila **EsperaFilho, TpProcesso *filho)
             {
                 ant->prox = aux->prox;
                 flagEncontrou = 1;
-                // delete aux;
-                // printf("Filho %d removido do pai %d\n", pidFilho, pai->pid);
             }
             else
             {
@@ -109,32 +134,36 @@ void removerFilhoDoPai(TPFila **EsperaFilho, TpProcesso *filho)
 
     if (pai->Filhos == NULL)
     {
+        if (pai->ppid != NULL)
+        {
+            removerFilhoDoPai(&*EsperaFilho, pai);
+        }
+
         LimpaArea(2, 3, 24, 3);
         if (!isEmpty(*EsperaFilho))
         {
-            ExibeConteudoFila(&(*EsperaFilho), 2, 3, 24, 3);
+            ExibeConteudoFilaEspera(&(*EsperaFilho), 2, 3, 24, 3);
         }
-
-        // printf("Pai %d nao tem mais filhos, removendo ele da fila de espera\n", pai->pid);
     }
     else
     {
-        Enqueue(&(*EsperaFilho), &pai);
+        EnqueueEspera(&(*EsperaFilho), &pai);
         // printf("Pai %d ainda tem filhos, retornando ele para a fila de espera\n", pai->pid);
     }
 }
 
-void CriaProcessoEscolha(TPFila **pronto){
-    int x =27;
-    int y =6;
-    gotoxy(x,y++);
-    TpProcesso *novo = (TpProcesso*)malloc(sizeof(TpProcesso));
+void CriaProcessoEscolha(TPFila **pronto)
+{
+    int x = 27;
+    int y = 6;
+    gotoxy(x, y++);
+    TpProcesso *novo = (TpProcesso *)malloc(sizeof(TpProcesso));
     printf("Defina o PID do processo: ");
     scanf("%d", &novo->pid);
-    gotoxy(x,y++);
+    gotoxy(x, y++);
     printf("Defina o tempo de exec: ");
     scanf("%d", &novo->tempoNecessario);
-    gotoxy(x,y++);
+    gotoxy(x, y++);
     printf("Digite a prioridade(0-5):>");
     scanf("%d", &novo->prioridade);
     novo->tempoRestante = novo->tempoNecessario;
@@ -143,11 +172,11 @@ void CriaProcessoEscolha(TPFila **pronto){
     novo->Filhos = NULL;
     novo->ppid = NULL;
     Enqueue(&(*pronto), &novo);
-    ExibeConteudoFila(&*pronto, 71, 41, 149, 41);
-    LimpaArea(x,6,x+30,y);
+    ExibeConteudoFila(&*pronto, 44, 44, 112, 44);
+    LimpaArea(x, 6, x + 30, y);
 }
 
-int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFila **filaTeclado, TPFila **filaDisco, TPFila **filaMouse, TPFila **filaEsperaFilho, int tempExec)
+int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFila **filaTeclado, TPFila **filaDisco, TPFila **filaMouse, TPFila **filaEsperaFilho, int tempExec, Escalonador **escalonador)
 {
     int i;
     srand(time(NULL));
@@ -157,46 +186,47 @@ int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFi
     TPFila *aux1;
     int x1, y1;
     int x, y;
-    int tempoRecurso=0;
-    ExibirCaixa(90,4,120,15,"processo");
-    LimpaArea(91,5,119,14);
+    int tempoRecurso = 0;
+    ExibirCaixa(59, 4, 98, 15, "processo");
+    LimpaArea(60, 5, 97, 14);
 
-    if(isEmpty(*filaPronto))
-        LimpaArea(71, 41, 149, 41);
+    if (isEmpty(*filaPronto))
+        LimpaArea(44, 44, 112, 44);
 
-    if((*processo)->recurso!='N')
-        tempoRecurso = rand()% 5+1;
+    if ((*processo)->recurso != 'N')
+        tempoRecurso = rand() % 5 + 1;
     Sleep(1000);
     for (i = 0; i < quantum && (*processo)->tempoRestante > 0 && !FlagBloqueado; i++, tempExec++)
     {
-        gotoxy(150,5);
+        gotoxy(100, 5);
         printf("Tempo Execucao: ");
         textcolor(LIGHTGREEN);
         printf("%d", tempExec);
         textcolor(RED);
-        gotoxy(150,6);
+        gotoxy(100, 6);
         printf("QUANTUM: %d", quantum);
         textcolor(7);
-        if(kbhit()){
+        if (kbhit())
+        {
             char op = toupper(_getch());
-            
-            switch(op){
-                case 'N':
-                    CriaProcessoEscolha(&*filaPronto);
+
+            switch (op)
+            {
+            case 'N':
+                CriaProcessoEscolha(&*filaPronto);
+                (*escalonador)->processosCriados += 1;
                 break;
             }
-                
         }
 
-        
-        x1 = 91;
-        y1 =5;
+        x1 = 66;
+        y1 = 5;
         gotoxy(x1, y1++);
         printf("Pid: %d,", (*processo)->pid);
         gotoxy(x1, y1++);
         printf("Tempo Restante: ");
         textcolor(LIGHTGREEN);
-        printf("%d",  (*processo)->tempoRestante);
+        printf("%d ", (*processo)->tempoRestante);
         textcolor(7);
         gotoxy(x1, y1++);
         printf("Recurso Utilizado: %c", (*processo)->recurso);
@@ -206,18 +236,19 @@ int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFi
         if ((*processo)->ppid != NULL)
             printf("PPID: %d", (*processo)->ppid->pid);
 
-        if (rand() % 20 < 1)
+        if (rand() % 20 < 3)
         { // 20% de chance de criar um filho
             // printf("criando processo filho\n");
-            TpProcesso *novoFilho = Criano('P', pidpai * i + rand() % 50, rand()%5+1);
+            TpProcesso *novoFilho = Criano('P', pidpai * i + rand() % 50, rand() % 5 + 1);
             novoFilho->ppid = *processo;
             InserefilhonoPai(*processo, novoFilho);
             Enqueue(&(*filaPronto), &novoFilho);
-            gotoxy(1,1);
-            ExibeConteudoFila(&*filaPronto,71,41, 149, 41);
+            (*escalonador)->processosCriados += 1;
+            gotoxy(1, 1);
+            ExibeConteudoFila(&*filaPronto, 44, 44, 112, 44);
         }
         (*processo)->tempoRestante--;
-        if (rand() % 10 < 8 && tempoRecurso ==0)
+        if (rand() % 10 < 8 && tempoRecurso == 0)
         { // 30% de chance de pedir recurso
             // rintf("Processo %d solicitando recurso...\n", (*processo)->pid);
 
@@ -234,7 +265,7 @@ int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFi
                 (*processo)->recurso = 'M'; // Mouse
                 break;
             }
-            tempoRecurso = rand()%5+1;
+            tempoRecurso = rand() % 5 + 1;
             // printf("Processo %d solicitou recurso %c\n", (*processo)->pid, (*processo)->recurso);
             if (!VerificaRecurso((*processo)->recurso, *filaPronto))
             {
@@ -245,27 +276,27 @@ int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFi
             }
         }
 
-        if(tempoRecurso!=0)
+        if (tempoRecurso != 0)
             tempoRecurso--;
         // if (!FlagBloqueado)
         // printf("Executando processo %d, Tempo Restante: %d\n", (*processo)->pid, (*processo)->tempoRestante);
 
         Sleep(1000);
     }
-    gotoxy(150,5);
+    gotoxy(100, 5);
     printf("Tempo Execucao: ");
     textcolor(LIGHTGREEN);
     printf("%d", tempExec);
     textcolor(7);
 
-    x1 = 91;
-    y1 =5;
+    x1 = 66;
+    y1 = 5;
     gotoxy(x1, y1++);
     printf("Pid: %d", (*processo)->pid);
     gotoxy(x1, y1++);
     printf("Tempo Restante: ");
     textcolor(LIGHTGREEN);
-    printf("%d",  (*processo)->tempoRestante);
+    printf("%d", (*processo)->tempoRestante);
     textcolor(7);
     gotoxy(x1, y1++);
     printf("Recurso Utilizado: %c", (*processo)->recurso);
@@ -274,14 +305,14 @@ int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFi
     gotoxy(x1, y1++);
     if ((*processo)->ppid != NULL)
         printf("PPID: %d", (*processo)->ppid->pid);
-  
+
     if ((*processo)->tempoRestante == 0)
     {
         if ((*processo)->Filhos != NULL)
         {
             (*processo)->estado = 'W'; // Waiting
-            Enqueue(&(*filaEsperaFilho), processo);
-            ExibeConteudoFila(&(*filaEsperaFilho), 2, 3, 24, 3);
+            EnqueueEspera(&(*filaEsperaFilho), &(*processo));
+            ExibeConteudoFilaEspera(&*filaEsperaFilho, 2, 3, 24, 3);
             // printf("\nProcesso: %d colocado em wait devido ter filhos rodando\n", (*processo)->pid);
         }
         else
@@ -292,7 +323,6 @@ int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFi
             if ((*processo)->ppid != NULL)
             {
                 // printf("Esse processo tem pai, vamos tentar remover ele do pai\n");
-
                 removerFilhoDoPai(&(*filaEsperaFilho), *processo);
             }
 
@@ -322,11 +352,11 @@ int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFi
     else
     {
         getch();
-        LimpaArea(35,3,98,3);
+        LimpaArea(44, 44, 112, 44);
         // printf("Processo %d retornando para fila de prontos.\n", (*processo)->pid);
         (*processo)->estado = 'P';
         Enqueue(&(*filaPronto), processo);
-        ExibeConteudoFila(&*filaPronto,71, 41, 149, 41);
+        ExibeConteudoFila(&*filaPronto, 44, 44, 112, 44);
     }
     return i;
 }
@@ -334,7 +364,7 @@ int ExecutaQuantum(int quantum, TpProcesso **processo, TPFila **filaPronto, TPFi
 int main()
 {
     srand(time(NULL));
-    rand() %10;
+    rand() % 10;
     TPFila *filaPronto;
     TPFila *filaTeclado, *filaDisco, *filaMouse, *filaEsperaFilho;
     initFila(&filaPronto);
@@ -345,55 +375,58 @@ int main()
     Escalonador *escalonador;
     MaximizarConsole();
     ExibirTitulo();
+    // getch();
     InitEscalonador(&escalonador, 5);
-    TpProcesso *processo1 = Criano('P', 1, rand()%5+1);
-    TpProcesso *processo2 = Criano('P', 2, rand()%5+1);
-    TpProcesso *processo3 = Criano('P', 3, rand()%5+1);
+    TpProcesso *processo1 = Criano('P', 1, rand() % 5 + 1);
+    TpProcesso *processo2 = Criano('P', 2, rand() % 5 + 1);
+    TpProcesso *processo3 = Criano('P', 3, rand() % 5 + 1);
     // TpProcesso *processo4 = Criano('P', 4);
-    int tempoExec=0;
-    exibirFila(70, 40, 150, 42, "Prontos"); // largura maxima 155 coluna e 50 linhas
-    exibirFila(1, 2, 25, 4, "Waiting p/ Fork");
-    exibirFila(1, 6, 25, 8, "Waiting p/ Teclado");
-    exibirFila(1, 10, 25, 12, "Waiting p/ Disco");
-    exibirFila(1, 14, 25, 16, "Waiting p/ Mouse");
-    gotoxy(70,44);
+    int tempoExec = 0;
+    exibirFila(43, 43, 113, 45, "Prontos");      // largura maxima 155 coluna e 50 linhas
+    exibirFila(1, 2, 50, 4, "Waiting p/ Forkk"); //(2, 3, 24, 3,)
+    exibirFila(1, 6, 50, 8, "Waiting p/ Teclado");
+    exibirFila(1, 10, 50, 12, "Waiting p/ Disco");
+    exibirFila(1, 14, 50, 16, "Waiting p/ Mouse");
+    gotoxy(50, 46);
     textcolor(LIGHTCYAN);
     printf("Aperte [N] durante a execucao para criar um novo processo");
     textcolor(7);
     Enqueue(&filaPronto, &processo1);
     Enqueue(&filaPronto, &processo2);
     Enqueue(&filaPronto, &processo3);
+    escalonador->processosCriados += 3;
     // Enqueue(&filaPronto, &processo4);
 
     int tempoFatia;
 
-    ExibeConteudoFila(&filaPronto, 71, 41, 149, 41);
+    ExibeConteudoFila(&filaPronto, 44, 44, 112, 44);
     int tempoAtual = 0;
     while (!isEmpty(filaPronto) || !isEmpty(filaTeclado) || !isEmpty(filaDisco) || !isEmpty(filaMouse))
     {
 
         // LimpaArea(56, 28, 84, 28);
-        
+
         if (!isEmpty(filaPronto))
         { // mostrando a fila
-            ExibeConteudoFila(&filaPronto,71, 41, 149, 41);
-        }else{
-            LimpaArea(71, 41, 149, 41);
+            ExibeConteudoFila(&filaPronto, 44, 44, 112, 44);
+        }
+        else
+        {
+            LimpaArea(44, 44, 112, 44);
         }
         getch();
         if (!isEmpty(filaPronto))
         {
             TpProcesso *processoAtual = Dequeue(&filaPronto);
-            
+
             if (!isEmpty(filaPronto))
             {
-
-                ExibeConteudoFila(&filaPronto,71, 41, 149, 41);
+                ExibeConteudoFila(&filaPronto, 44, 44, 112, 44);
             }
             // printf("saiu do if ou do loop\n ");
             int inicioExecucao = tempoAtual;
-            tempoFatia = ExecutaQuantum(escalonador->quantum, &processoAtual, &filaPronto, &filaTeclado, &filaDisco, &filaMouse, &filaEsperaFilho, tempoExec);
-            tempoExec+=tempoFatia;
+            tempoFatia = ExecutaQuantum(escalonador->quantum, &processoAtual, &filaPronto, &filaTeclado, &filaDisco, &filaMouse, &filaEsperaFilho, tempoExec, &escalonador);
+            tempoExec += tempoFatia;
             int fimExecucao = tempoAtual + tempoFatia;
 
             inserirGantt(&escalonador, processoAtual, inicioExecucao, fimExecucao);
@@ -407,11 +440,11 @@ int main()
             if (VerificaRecurso('T', filaPronto))
             {
                 TpProcesso *processoLiberado = Dequeue(&filaTeclado);
-                LimpaArea(2, 7, 24, 7);
+                LimpaArea(2, 7, 49, 7);
 
                 if (!isEmpty(filaTeclado))
                 {
-                    ExibeConteudoFila(&filaTeclado, 2, 7, 24, 7);
+                    ExibeConteudoFila(&filaTeclado, 2, 7, 49, 7);
                 }
 
                 processoLiberado->estado = 'P';
@@ -424,10 +457,10 @@ int main()
             {
                 TpProcesso *processoLiberado = Dequeue(&filaDisco);
 
-                LimpaArea(2, 11, 24, 11);
+                LimpaArea(2, 11, 49, 11);
                 if (!isEmpty(filaDisco))
                 {
-                    ExibeConteudoFila(&filaDisco, 2, 11, 24, 11);
+                    ExibeConteudoFila(&filaDisco, 2, 11, 49, 11);
                 }
 
                 processoLiberado->estado = 'P';
@@ -440,10 +473,10 @@ int main()
             {
                 TpProcesso *processoLiberado = Dequeue(&filaMouse);
 
-                LimpaArea(2, 15, 24, 15);
+                LimpaArea(2, 15, 49, 15);
                 if (!isEmpty(filaMouse))
                 {
-                    ExibeConteudoFila(&filaMouse, 2, 15, 24, 15);
+                    ExibeConteudoFila(&filaMouse, 2, 15, 49, 15);
                 }
                 processoLiberado->estado = 'P';
                 Enqueue(&filaPronto, &processoLiberado);
@@ -451,8 +484,14 @@ int main()
         }
     }
 
-    LimpaArea(71, 41, 149, 41);
-    int xi, yi;
+    LimpaArea(44, 44, 112, 44);
+    int xi = 44, yi = 20;
+    gotoxy(xi, yi);
+    printf("Aperte [ENTER] para gerar as Estatisticas");
+    getch();
+    system("cls");
+    gotoxy(50, 20);
+    printf("Numeros de Processos Criados:> %d", escalonador->processosCriados);
     xi = 50,
     yi = 7;
     gotoxy(xi, yi++);

@@ -9,7 +9,6 @@ typedef struct TpListaProcesso TpListaProcessos;
 typedef struct Escalonado Escalonador;
 typedef struct TpFila TPFila;
 
-
 struct TpProcessos
 {
     int pid;
@@ -40,6 +39,7 @@ struct Escalonado
 {
     TpListaProcessos *lista;
     int quantum;
+    int processosCriados;
 };
 
 void InitEscalonador(Escalonador **escalonador, int quantum)
@@ -47,6 +47,7 @@ void InitEscalonador(Escalonador **escalonador, int quantum)
     *escalonador = (Escalonador *)malloc(sizeof(Escalonador));
     (*escalonador)->lista = NULL;
     (*escalonador)->quantum = quantum;
+    (*escalonador)->processosCriados = 0;
 }
 
 void InserefilhonoPai(TpProcesso *pai, TpProcesso *filho)
@@ -124,7 +125,7 @@ TpProcesso *Criano(char Estado, int pid, int prioridade)
     srand(time(NULL));
     TpProcesso *novo = (TpProcesso *)malloc(sizeof(TpProcesso));
     novo->pid = pid;
-    novo->tempoNecessario = rand() % 6 +2; //de 2 a 7; // Gera um tempo necessário aleatório entre 1 e 20
+    novo->tempoNecessario = rand() % 6 + 2; // de 2 a 7; // Gera um tempo necessário aleatório entre 1 e 20
     novo->tempoRestante = novo->tempoNecessario;
     novo->estado = Estado;
     novo->recurso = 'N';
@@ -148,28 +149,28 @@ void Enqueue(TPFila **fila, TpProcesso **processo)
     }
     else
     {
-        if((*fila)->info->prioridade>novo->info->prioridade){
+        if ((*fila)->info->prioridade > novo->info->prioridade)
+        {
             TPFila *temp = *fila, *aux;
             aux = *fila;
             novo->prox = *fila;
-            while(aux->prox!=(*fila)){
-                aux= aux->prox;
+            while (aux->prox != (*fila))
+            {
+                aux = aux->prox;
             }
             (*fila) = novo;
             aux->prox = (*fila);
-            
-        }else{
+        }
+        else
+        {
             TPFila *aux = (*fila);
-            while (aux->prox != (*fila) && aux->prox->info->prioridade<=novo->info->prioridade)
+            while (aux->prox != (*fila) && aux->prox->info->prioridade <= novo->info->prioridade)
             {
                 aux = aux->prox;
             }
             novo->prox = aux->prox;
             aux->prox = novo;
-            
-
         }
-        
     }
 };
 
@@ -210,25 +211,44 @@ TpProcesso *DequeueEspera(TPFila **fila)
     if (!isEmpty(*fila))
     {
         TPFila *aux = *fila;
-        if (aux->prox == *fila)
-        {
-            *fila = NULL;
-        }
-        else
-        {
-            TPFila *ultimo = *fila;
-            while (ultimo->prox != *fila)
-            {
-                ultimo = ultimo->prox;
-            }
-            *fila = (*fila)->prox;
-            ultimo->prox = *fila;
-        }
-        aux->prox = NULL;
-        // delete aux; // Desconecta o nó da fila
+        (*fila) = (*fila)->prox;
         return aux->info;
     }
 };
+
+void EnqueueEspera(TPFila **Espera, TpProcesso **processo)
+{
+
+    TPFila *novo = (TPFila *)malloc(sizeof(TPFila));
+    // printf("Entrou no enqueue");
+    // getch();
+    novo->info = *processo;
+    novo->prox = NULL;
+
+    if (isEmpty(*Espera))
+    {
+       
+        (*Espera) = novo;
+    }
+    else
+    {
+        if ((*Espera)->info->prioridade > novo->info->prioridade)
+        {
+            novo->prox = *Espera;
+            *Espera = novo;
+        }
+        else
+        {
+            TPFila *aux = (*Espera);
+            while (aux->prox != NULL && aux->prox->info->prioridade <= novo->info->prioridade)
+            {
+                aux = aux->prox;
+            }
+            novo->prox = aux->prox;
+            aux->prox = novo;
+        }
+    }
+}
 
 char PegaRecurso(TPFila *filaRecurso)
 {
