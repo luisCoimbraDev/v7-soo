@@ -19,6 +19,11 @@ struct TpProcessos
     TpFilhos *Filhos;
     TpProcesso *ppid; // Ponteiro para a o pai
     int prioridade;
+    int tempoChegada;
+    int contFilhos;
+    int tempoUltimoFilho;
+    int conttempBloq;
+    int ultimoBloqueio;
 };
 
 struct TpFilho
@@ -39,7 +44,6 @@ struct Escalonado
 {
     TpListaProcessos *lista;
     int quantum;
-    int processosCriados;
 };
 
 void InitEscalonador(Escalonador **escalonador, int quantum)
@@ -47,30 +51,27 @@ void InitEscalonador(Escalonador **escalonador, int quantum)
     *escalonador = (Escalonador *)malloc(sizeof(Escalonador));
     (*escalonador)->lista = NULL;
     (*escalonador)->quantum = quantum;
-    (*escalonador)->processosCriados = 0;
 }
 
-void InserefilhonoPai(TpProcesso *pai, TpProcesso *filho)
+void InserefilhonoPai(TpProcesso **pai, TpProcesso **filho)
 {
 
-    if (pai->Filhos == NULL)
+    TpFilhos *novo = (TpFilhos *)malloc(sizeof(TpFilhos));
+    novo->processo = *filho;
+    novo->prox = NULL;
+    if ((*pai)->Filhos == NULL)
     {
-        pai->Filhos = (TpFilhos *)malloc(sizeof(TpFilhos));
-        ;
-        pai->Filhos->processo = filho;
-        pai->Filhos->prox = NULL;
+        (*pai)->Filhos = novo;
     }
     else
     {
 
-        TpFilhos *aux = pai->Filhos;
+        TpFilhos *aux = (*pai)->Filhos;
         while (aux->prox != NULL)
         {
             aux = aux->prox;
         }
-        aux->prox = (TpFilhos *)malloc(sizeof(TpFilhos));
-        aux->prox->processo = filho;
-        aux->prox->prox = NULL;
+        aux->prox = novo;
     }
 };
 
@@ -120,18 +121,23 @@ char isEmpty(TPFila *fila)
     return fila == NULL;
 };
 
-TpProcesso *Criano(char Estado, int pid, int prioridade)
+TpProcesso *Criano(char Estado, int pid, int prioridade, int chegada)
 { // a gnt manda o pid por que se n for assim ele gera o mesmo pid pra todo mundo, temos que tratar se ja existe um pid igual antes de chamar essa funcao
     srand(time(NULL));
     TpProcesso *novo = (TpProcesso *)malloc(sizeof(TpProcesso));
     novo->pid = pid;
-    novo->tempoNecessario = rand() % 6 + 2; // de 2 a 7; // Gera um tempo necessário aleatório entre 1 e 20
+    novo->tempoNecessario = rand() % 6 + 2; // de 2 a 7; // Gera um tempo necessÃ¡rio aleatÃ³rio entre 1 e 20
     novo->tempoRestante = novo->tempoNecessario;
     novo->estado = Estado;
     novo->recurso = 'N';
     novo->Filhos = NULL;
     novo->ppid = NULL; // pid do pai, se for processo inicial, ppid = -1
     novo->prioridade = prioridade;
+    novo->tempoChegada = chegada;
+    novo->contFilhos = 0;
+    novo->tempoUltimoFilho = 0;
+    novo->conttempBloq = 0;
+    novo->ultimoBloqueio = 0;
     return novo;
 };
 
@@ -218,35 +224,22 @@ TpProcesso *DequeueEspera(TPFila **fila)
 
 void EnqueueEspera(TPFila **Espera, TpProcesso **processo)
 {
-
     TPFila *novo = (TPFila *)malloc(sizeof(TPFila));
-    // printf("Entrou no enqueue");
-    // getch();
     novo->info = *processo;
     novo->prox = NULL;
-
     if (isEmpty(*Espera))
     {
-       
+
         (*Espera) = novo;
     }
     else
     {
-        if ((*Espera)->info->prioridade > novo->info->prioridade)
+        TPFila *aux = (*Espera);
+        while (aux->prox != NULL)
         {
-            novo->prox = *Espera;
-            *Espera = novo;
+            aux = aux->prox;
         }
-        else
-        {
-            TPFila *aux = (*Espera);
-            while (aux->prox != NULL && aux->prox->info->prioridade <= novo->info->prioridade)
-            {
-                aux = aux->prox;
-            }
-            novo->prox = aux->prox;
-            aux->prox = novo;
-        }
+        aux->prox = novo;
     }
 }
 
